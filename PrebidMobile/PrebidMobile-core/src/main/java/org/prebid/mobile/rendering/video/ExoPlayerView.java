@@ -94,6 +94,11 @@ public class ExoPlayerView extends FrameLayout implements VideoPlayerView {
                     playerPrepared = true;
                     if (preparingStillFrame || ((stillFrameMode || isDaroFullscreenVideo()) && !playbackRequested)) {
                         player.setPlayWhenReady(false);
+                        // Banners are loaded before the host attaches them, and no frame renders without a window.
+                        // A prepared player is the load signal; the paused first frame appears once attached.
+                        Runnable ready = stillFrameReady;
+                        stillFrameReady = null;
+                        if (preparingStillFrame && ready != null) ready.run();
                         return;
                     }
                     player.setPlayWhenReady(true);
@@ -103,15 +108,6 @@ public class ExoPlayerView extends FrameLayout implements VideoPlayerView {
                     if (isBannerVideo()) finishBannerPlayback();
                     else videoCreativeViewListener.onDisplayCompleted();
                     break;
-            }
-        }
-
-        @Override
-        public void onRenderedFirstFrame() {
-            Runnable callback = stillFrameReady;
-            stillFrameReady = null;
-            if (preparingStillFrame && callback != null) {
-                callback.run();
             }
         }
     };
@@ -143,7 +139,7 @@ public class ExoPlayerView extends FrameLayout implements VideoPlayerView {
         trackInitialStartEvent();
     }
 
-    /** Prepares a visible first frame without starting playback or VAST playback tracking. */
+    /** Prepares the player paused at its first frame without starting playback or VAST playback tracking; onReady runs once the player is ready. */
     public void prepareStillFrame(@NonNull Runnable onReady) {
         if (videoUri == null) {
             videoCreativeViewListener.onFailure(new DaroRenderException("player_error", "player_prepare", "Video URI unavailable", null,
