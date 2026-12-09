@@ -22,6 +22,7 @@ import android.content.res.Resources;
 import android.content.res.XmlResourceParser;
 import android.net.Uri;
 import android.os.Looper;
+import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.ui.PlayerView;
 import androidx.media3.ui.AspectRatioFrameLayout;
@@ -188,21 +189,38 @@ public class ExoPlayerViewTest {
         exoPlayerView.setVideoUri(Uri.EMPTY);
         exoPlayerView.prepareStillFrame(ready);
         Player.Listener events = (Player.Listener) WhiteBox.field(ExoPlayerView.class, "eventListener").get(exoPlayerView);
+        verifyNoInteractions(ready);
 
+        // A banner loaded off-window never renders a frame, so readiness must not wait for one.
         events.onPlaybackStateChanged(Player.STATE_READY);
+        events.onPlaybackStateChanged(Player.STATE_READY);
+        verify(ready, times(1)).run();
         exoPlayerView.pause();
         exoPlayerView.resume();
         verify(mockExoPlayer).setVolume(0);
         verify(mockExoPlayer, never()).setPlayWhenReady(true);
-        verifyNoInteractions(mockVideoCreative, ready);
-
-        events.onRenderedFirstFrame();
-        events.onRenderedFirstFrame();
-        verify(ready, times(1)).run();
         verifyNoInteractions(mockVideoCreative);
 
         exoPlayerView.start(0);
         verify(mockVideoCreative).onEvent(VideoAdEvent.Event.AD_START);
+    }
+
+    @Test
+    public void stillFrameStartAfterReadiness_PlaysOnNextReady() throws Exception {
+        useRealViewForPlayerCallbacks();
+        org.prebid.mobile.configuration.AdUnitConfiguration config = new org.prebid.mobile.configuration.AdUnitConfiguration();
+        config.setBuiltInVideo(true);
+        config.setPlacementType(org.prebid.mobile.rendering.models.PlacementType.IN_BANNER);
+        exoPlayerView.setAdUnitConfiguration(config);
+        exoPlayerView.setVideoUri(Uri.EMPTY);
+        exoPlayerView.prepareStillFrame(() -> {});
+        Player.Listener events = (Player.Listener) WhiteBox.field(ExoPlayerView.class, "eventListener").get(exoPlayerView);
+        events.onPlaybackStateChanged(Player.STATE_READY);
+
+        exoPlayerView.start(0);
+        events.onPlaybackStateChanged(Player.STATE_READY);
+
+        verify(mockExoPlayer).setPlayWhenReady(true);
     }
 
     @Test
@@ -211,7 +229,6 @@ public class ExoPlayerViewTest {
         exoPlayerView.setVideoUri(Uri.EMPTY);
         exoPlayerView.prepareStillFrame(() -> {});
         Player.Listener events = (Player.Listener) WhiteBox.field(ExoPlayerView.class, "eventListener").get(exoPlayerView);
-        events.onRenderedFirstFrame();
         exoPlayerView.start(0);
         exoPlayerView.pause();
         exoPlayerView.pause();
@@ -241,8 +258,23 @@ public class ExoPlayerViewTest {
         Player.Listener events = (Player.Listener) WhiteBox.field(ExoPlayerView.class, "eventListener").get(exoPlayerView);
 
         exoPlayerView.destroy();
-        events.onRenderedFirstFrame();
+        events.onPlaybackStateChanged(Player.STATE_READY);
 
+        verifyNoInteractions(ready);
+    }
+
+    @Test
+    public void playerErrorDuringStillFramePreparation_DropsReadinessCallback() throws Exception {
+        useRealViewForPlayerCallbacks();
+        Runnable ready = mock(Runnable.class);
+        exoPlayerView.setVideoUri(Uri.EMPTY);
+        exoPlayerView.prepareStillFrame(ready);
+        Player.Listener events = (Player.Listener) WhiteBox.field(ExoPlayerView.class, "eventListener").get(exoPlayerView);
+
+        events.onPlayerError(new PlaybackException("decoder", null, PlaybackException.ERROR_CODE_DECODER_INIT_FAILED));
+        events.onPlaybackStateChanged(Player.STATE_READY);
+
+        verify(mockVideoCreative).onFailure(any());
         verifyNoInteractions(ready);
     }
 
