@@ -206,6 +206,24 @@ public class ExoPlayerViewTest {
     }
 
     @Test
+    public void stillFrameStartAfterReadiness_PlaysOnNextReady() throws Exception {
+        useRealViewForPlayerCallbacks();
+        org.prebid.mobile.configuration.AdUnitConfiguration config = new org.prebid.mobile.configuration.AdUnitConfiguration();
+        config.setBuiltInVideo(true);
+        config.setPlacementType(org.prebid.mobile.rendering.models.PlacementType.IN_BANNER);
+        exoPlayerView.setAdUnitConfiguration(config);
+        exoPlayerView.setVideoUri(Uri.EMPTY);
+        exoPlayerView.prepareStillFrame(() -> {});
+        Player.Listener events = (Player.Listener) WhiteBox.field(ExoPlayerView.class, "eventListener").get(exoPlayerView);
+        events.onPlaybackStateChanged(Player.STATE_READY);
+
+        exoPlayerView.start(0);
+        events.onPlaybackStateChanged(Player.STATE_READY);
+
+        verify(mockExoPlayer).setPlayWhenReady(true);
+    }
+
+    @Test
     public void stillFrameStartPausedBeforeReadyDoesNotPlayInBackground() throws Exception {
         useRealViewForPlayerCallbacks();
         exoPlayerView.setVideoUri(Uri.EMPTY);
