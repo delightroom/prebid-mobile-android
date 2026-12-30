@@ -132,6 +132,12 @@ public class VideoCreativeTest {
         when(mockVideoCreativeView.isPlaying()).thenReturn(true);
         when(mockVideoCreativeView.getVideoPlayerView()).thenReturn(mockView);
 
+        videoCreative.onEvent(VideoAdEvent.Event.AD_UNMUTE);
+        verify(mockModel).trackVideoEvent(VideoAdEvent.Event.AD_UNMUTE);
+
+        videoCreative.onEvent(VideoAdEvent.Event.AD_MUTE);
+        verify(mockModel).trackVideoEvent(VideoAdEvent.Event.AD_MUTE);
+
         videoCreative.complete();
         verify(mockModel).trackVideoEvent(VideoAdEvent.Event.AD_COMPLETE);
         mockCreativeViewListener.creativeDidComplete(videoCreative);
@@ -147,12 +153,6 @@ public class VideoCreativeTest {
 
         videoCreative.onEvent(VideoAdEvent.Event.AD_PAUSE);
         verify(mockModel).trackVideoEvent(VideoAdEvent.Event.AD_PAUSE);
-
-        videoCreative.onEvent(VideoAdEvent.Event.AD_UNMUTE);
-        verify(mockModel).trackVideoEvent(VideoAdEvent.Event.AD_UNMUTE);
-
-        videoCreative.onEvent(VideoAdEvent.Event.AD_MUTE);
-        verify(mockModel).trackVideoEvent(VideoAdEvent.Event.AD_MUTE);
 
         videoCreative.onEvent(VideoAdEvent.Event.AD_FULLSCREEN);
         verify(mockModel).trackVideoEvent(VideoAdEvent.Event.AD_FULLSCREEN);
@@ -506,6 +506,52 @@ public class VideoCreativeTest {
             assertEquals(0f, realVideoCreativeView.getVolume(), 0f);
             verify(mockTrackingManager, times(1)).fireEventTrackingURLs(MUTE_URLS);
             verify(mockTrackingManager, times(1)).fireEventTrackingURLs(UNMUTE_URLS);
+        } finally {
+            creative.destroy();
+        }
+    }
+
+    @Test
+    public void fullscreenSoundTaps_RequestVastMuteUrlsOnlyUntilVideoEnds() throws AdException {
+        TrackingManager mockTrackingManager = mock(TrackingManager.class);
+        VideoCreative creative = createCreativeWithVastMuteUrls(new AdUnitConfiguration(), mockTrackingManager);
+
+        try {
+            creative.display();
+            creative.trackVideoEvent(VideoAdEvent.Event.AD_MUTE);
+            creative.trackVideoEvent(VideoAdEvent.Event.AD_UNMUTE);
+
+            // A rewarded ad with an end card keeps this screen and its sound button until the user moves on
+            creative.complete();
+            creative.trackVideoEvent(VideoAdEvent.Event.AD_MUTE);
+            creative.trackVideoEvent(VideoAdEvent.Event.AD_UNMUTE);
+
+            verify(mockTrackingManager, times(1)).fireEventTrackingURLs(MUTE_URLS);
+            verify(mockTrackingManager, times(1)).fireEventTrackingURLs(UNMUTE_URLS);
+        } finally {
+            creative.destroy();
+        }
+    }
+
+    @Test
+    public void volumeControlTapsWhenWatchedAgain_RequestNoVastMuteUrls() throws AdException {
+        AdUnitConfiguration configuration = new AdUnitConfiguration();
+        configuration.setVideoInitialVolume(0f);
+        TrackingManager mockTrackingManager = mock(TrackingManager.class);
+        VideoCreative creative = createCreativeWithVastMuteUrls(configuration, mockTrackingManager);
+        VideoCreativeView realVideoCreativeView = creative.videoCreativeView;
+
+        try {
+            creative.display();
+            realVideoCreativeView.getVideoPlayerView().forceStop();
+
+            creative.display();
+            realVideoCreativeView.showVolumeControls();
+            realVideoCreativeView.getVolumeControlView().performClick();
+            realVideoCreativeView.getVolumeControlView().performClick();
+
+            verify(mockTrackingManager, never()).fireEventTrackingURLs(MUTE_URLS);
+            verify(mockTrackingManager, never()).fireEventTrackingURLs(UNMUTE_URLS);
         } finally {
             creative.destroy();
         }

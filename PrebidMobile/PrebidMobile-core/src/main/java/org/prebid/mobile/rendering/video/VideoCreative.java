@@ -137,7 +137,7 @@ public class VideoCreative extends VideoCreativeProtocol
 
     @Override
     public void onEvent(VideoAdEvent.Event trackingEvent) {
-        model.trackVideoEvent(trackingEvent);
+        trackVideoEvent(trackingEvent);
 
         notifyCreativeViewListener(trackingEvent);
     }
@@ -329,6 +329,11 @@ public class VideoCreative extends VideoCreativeProtocol
 
     @Override
     public void trackVideoEvent(VideoAdEvent.Event event) {
+        // The sound button can outlive the video, so its taps count as VAST mute and unmute only until the video ends.
+        boolean isSoundEvent = event == VideoAdEvent.Event.AD_MUTE || event == VideoAdEvent.Event.AD_UNMUTE;
+        if (isSoundEvent && terminalEventHandled) {
+            return;
+        }
         model.trackVideoEvent(event);
     }
 
