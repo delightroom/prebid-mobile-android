@@ -137,7 +137,10 @@ public class CreativeFactory {
         if (creativeModel.isRequireImpressionUrl() && impressionUrls.isEmpty()) {
             listener.onFailure(new AdException(AdException.INTERNAL_ERROR, "Tracking info not found"));
         } else {
-            creativeModel.registerTrackingEvent(TrackingEvent.Events.IMPRESSION, impressionUrls);
+            // A VAST end card has neither URL. Registering an empty list would drop its creativeView URL.
+            if (!impressionUrls.isEmpty()) {
+                creativeModel.registerTrackingEvent(TrackingEvent.Events.IMPRESSION, impressionUrls);
+            }
 
             ArrayList<String> clickUrls = new ArrayList<>();
             if (Utils.isNotBlank(creativeModel.getClickTrackingUrl())) {
