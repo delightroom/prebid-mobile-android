@@ -16,14 +16,92 @@
 
 package org.prebid.mobile.rendering.session.manager;
 
+import com.iab.omid.library.delightroom.adsession.media.MediaEvents;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.prebid.mobile.rendering.sdk.JSLibraryManager;
+import org.prebid.mobile.test.utils.WhiteBox;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
+
+import java.lang.reflect.Constructor;
+
+import static org.mockito.ArgumentMatchers.anyFloat;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 23)
 public class OmAdSessionManagerTest {
+
+    private OmAdSessionManager omAdSessionManager;
+
+    @Before
+    public void setUp() throws Exception {
+        // createNewInstance() requires an activated OM SDK; the paths under test do not use the JS library.
+        Constructor<OmAdSessionManager> constructor =
+            OmAdSessionManager.class.getDeclaredConstructor(JSLibraryManager.class);
+        constructor.setAccessible(true);
+        omAdSessionManager = constructor.newInstance((Object) null);
+    }
+
+    @Test
+    public void videoAdStarted_withPositiveDuration_sendsOmStart() {
+        MediaEvents mediaEvents = mock(MediaEvents.class);
+        WhiteBox.setInternalState(omAdSessionManager, "mediaEvents", mediaEvents);
+
+        omAdSessionManager.videoAdStarted(15.5f, 0.5f);
+
+        verify(mediaEvents).start(15.5f, 0.5f);
+    }
+
+    @Test
+    public void videoAdStarted_withNonPositiveDuration_skipsOmStartWithoutThrowing() throws Exception {
+        // The real OM SDK MediaEvents throws IllegalArgumentException for a duration that is not positive.
+        MediaEvents mediaEvents = spy(createRealMediaEvents());
+        WhiteBox.setInternalState(omAdSessionManager, "mediaEvents", mediaEvents);
+
+        // 0 s: VAST <Duration> unparseable or 00:00:00. -0.001 s: empty <Duration>, parsed as -1 ms.
+        omAdSessionManager.videoAdStarted(0f, 0.5f);
+        omAdSessionManager.videoAdStarted(-0.001f, 0.5f);
+
+        verify(mediaEvents, never()).start(anyFloat(), anyFloat());
+    }
+
+    @Test
+    public void videoAdStarted_whenOmRejectsTheArguments_doesNotThrow() throws Exception {
+        // The real OM SDK MediaEvents throws IllegalArgumentException for a volume outside [0, 1].
+        MediaEvents mediaEvents = spy(createRealMediaEvents());
+        WhiteBox.setInternalState(omAdSessionManager, "mediaEvents", mediaEvents);
+
+        omAdSessionManager.videoAdStarted(15.5f, 1.5f);
+
+        verify(mediaEvents).start(15.5f, 1.5f);
+    }
+
+    @Test
+    public void videoAdStarted_whenOmSessionStateIsInvalid_doesNotThrow() {
+        MediaEvents mediaEvents = mock(MediaEvents.class);
+        doThrow(new IllegalStateException("AdSession is finished")).when(mediaEvents).start(anyFloat(), anyFloat());
+        WhiteBox.setInternalState(omAdSessionManager, "mediaEvents", mediaEvents);
+
+        omAdSessionManager.videoAdStarted(15.5f, 0.5f);
+
+        verify(mediaEvents).start(15.5f, 0.5f);
+    }
+
+    private static MediaEvents createRealMediaEvents() throws Exception {
+        // MediaEvents.createMediaEvents() requires an activated OM SDK. The argument checks in start() run before
+        // the ad session is used, so an instance without a session is enough for them.
+        Constructor<?> constructor = MediaEvents.class.getDeclaredConstructors()[0];
+        constructor.setAccessible(true);
+        return (MediaEvents) constructor.newInstance((Object) null);
+    }
+
     // TODO: 03.12.2020 How to test without Powermock static mock
     @Test
     public void test() {}

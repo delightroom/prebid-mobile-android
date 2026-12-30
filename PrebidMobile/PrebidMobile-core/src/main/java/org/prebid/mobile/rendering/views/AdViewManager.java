@@ -386,6 +386,12 @@ public class AdViewManager implements CreativeViewListener, CreativeImpressionLi
         }
     }
 
+    public void trackVideoEvent(VideoAdEvent.Event event) {
+        if (currentCreative != null) {
+            currentCreative.trackVideoEvent(event);
+        }
+    }
+
     public long getMediaDuration() {
         return currentCreative != null ? currentCreative.getMediaDuration() : 0;
     }
