@@ -3,6 +3,7 @@ package org.prebid.mobile.daro;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.net.Uri;
 import android.os.Looper;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -12,7 +13,14 @@ import org.prebid.mobile.api.exceptions.AdException;
 import org.prebid.mobile.api.rendering.InterstitialView;
 import org.prebid.mobile.configuration.AdUnitConfiguration;
 import org.prebid.mobile.rendering.bidding.interfaces.InterstitialViewListener;
+import org.prebid.mobile.rendering.listeners.CreativeViewListener;
 import org.prebid.mobile.rendering.models.AdDetails;
+import org.prebid.mobile.rendering.session.manager.OmAdSessionManager;
+import org.prebid.mobile.rendering.video.VideoCreative;
+import org.prebid.mobile.rendering.video.VideoCreativeModel;
+import org.prebid.mobile.rendering.video.VideoCreativeView;
+import org.prebid.mobile.rendering.views.interstitial.InterstitialManager;
+import org.prebid.mobile.test.utils.WhiteBox;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
@@ -67,6 +75,56 @@ public class DaroPrebidFullscreenRendererTest {
 
         assertTrue(configuration.isMuted());
         assertEquals(8, configuration.getSkipDelay());
+    }
+
+    @Test
+    public void interstitialVast_InitialMuted_StartsSilent() throws AdException {
+        assertVastStart(false, true, 0f);
+    }
+
+    @Test
+    public void rewardedVast_InitialMuted_StartsSilent() throws AdException {
+        assertVastStart(true, true, 0f);
+    }
+
+    @Test
+    public void interstitialVast_NotInitialMuted_StartsAudible() throws AdException {
+        assertVastStart(false, false, 1f);
+    }
+
+    @Test
+    public void rewardedVast_NotInitialMuted_StartsAudible() throws AdException {
+        assertVastStart(true, false, 1f);
+    }
+
+    /** Plays the renderer's configuration on a real player, because the configured value alone does not reach it. */
+    private static void assertVastStart(
+        boolean rewarded,
+        boolean initialMuted,
+        float expectedVolume
+    ) throws AdException {
+        Activity activity = Robolectric.buildActivity(Activity.class).create().get();
+        AdUnitConfiguration configuration =
+            DaroPrebidFullscreenRenderer.createVastAdConfiguration(320, 480, rewarded, 0, initialMuted);
+        VideoCreativeModel model = mock(VideoCreativeModel.class);
+        when(model.getAdConfiguration()).thenReturn(configuration);
+        when(model.getMediaDuration()).thenReturn(15_000L);
+        VideoCreative creative =
+            new VideoCreative(activity, model, mock(OmAdSessionManager.class), mock(InterstitialManager.class));
+        creative.setCreativeViewListener(mock(CreativeViewListener.class));
+        VideoCreativeView view = new VideoCreativeView(activity, creative, configuration);
+        view.setVideoUri(Uri.parse("file:///ad.mp4"));
+        creative.setCreativeView(view);
+        WhiteBox.setInternalState(creative, "videoCreativeView", view);
+
+        try {
+            creative.display();
+
+            assertEquals(expectedVolume, view.getVolume(), 0f);
+            verify(model).trackVideoAdStarted(15f, expectedVolume);
+        } finally {
+            creative.destroy();
+        }
     }
 
     @Test
